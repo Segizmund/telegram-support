@@ -1,0 +1,91 @@
+services:
+  app:
+    build: .
+    container_name: telegram-support-app
+    volumes:
+      - ./:/var/www/html
+    ports:
+      - "9003:9000"
+    networks:
+      - telegram-support
+    depends_on:
+      db:
+        condition: service_healthy
+
+  webserver:
+    image: nginx:alpine
+    container_name: nginx-server-telegram-support
+    ports:
+      - "80:80"
+    volumes:
+      - ./:/var/www/html
+      - ./docker/nginx:/etc/nginx/conf.d
+    depends_on:
+      - app
+    networks:
+      - telegram-support
+
+  db:
+    image: mysql:8.0
+    container_name: mysql-telegram-support
+    environment:
+      MYSQL_DATABASE: telegram-support
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_USER: telegram-support
+      MYSQL_PASSWORD: secret
+    volumes:
+      - dbdata:/var/lib/mysql
+    ports:
+      - "3310:3306"
+    command: --default-authentication-plugin=mysql_native_password
+    networks:
+      - telegram-support
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-proot"]
+      timeout: 5s
+      retries: 10
+      interval: 5s
+      start_period: 10s
+
+  phpmyadmin:
+    image: phpmyadmin/phpmyadmin
+    container_name: phpmyadmin-telegram-support
+    restart: always
+    ports:
+      - "8086:80"
+    environment:
+      PMA_HOST: db
+      PMA_USER: root
+      PMA_PASSWORD: root
+      UPLOAD_LIMIT: 128M
+    depends_on:
+      - db
+    networks:
+      - telegram-support
+
+  node:
+    image: node:20-alpine 
+    container_name: node-js-telegram-support
+    working_dir: /var/www/html
+    volumes:
+      - ./:/var/www/html
+      - node_modules:/var/www/html/node_modules
+    command: sh -c "npm ci && npm run dev"
+    ports:
+      - "5176:5173"
+    environment:
+      - CHOKIDAR_USEPOLLING=true
+    depends_on:
+      - app
+    networks:
+      - telegram-support
+
+volumes:
+  dbdata:
+    driver: local
+  node_modules:
+    driver: local
+
+networks:
+  telegram-support:
+    driver: bridge
